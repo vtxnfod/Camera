@@ -3,6 +3,7 @@ import mediapipe as mp
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 import os
+import numpy as np
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -29,13 +30,11 @@ for key, path in meme_paths.items():
     else:
         print(f"Не загрузился мем '{key}' по пути: {path}")
 
-
 eye_base_options = python.BaseOptions(model_asset_path = 'face_landmarker.task')
 eye_options = vision.FaceLandmarkerOptions(
     base_options = eye_base_options,
     running_mode = vision.RunningMode.VIDEO,
 )
-
 
 face_base_options = python.BaseOptions(model_asset_path="blaze_face_short_range.tflite")
 face_options = vision.FaceDetectorOptions(
@@ -43,12 +42,11 @@ face_options = vision.FaceDetectorOptions(
     running_mode=vision.RunningMode.VIDEO,
 )
 
-
 base_options = python.BaseOptions(model_asset_path="hand_landmarker.task")
 options = vision.HandLandmarkerOptions(
     base_options=base_options,
     running_mode=vision.RunningMode.VIDEO,
-    # num_hands=2,
+    num_hands=2,
 )
 
 fingers_tips_pips = [(8, 6), (12, 10), (16, 14), (20, 18)]
@@ -61,7 +59,7 @@ HAND_CONNECTIONS = [
     (5, 9), (9, 13), (13, 17)             # дуга ладони
 ]
 
-def detect_gesture(hand, big_is):
+def detect_gesture(hand, big_is, total_fingers):
     index_up = hand[8].y < hand[6].y
     middle_up = hand[12].y < hand[10].y
     ring_up = hand[16].y < hand[14].y
@@ -85,8 +83,9 @@ frame_idx = 0
 
 with vision.HandLandmarker.create_from_options(options) as landmarker, vision.FaceDetector.create_from_options(face_options) as face_detector, vision.FaceLandmarker.create_from_options(eye_options) as eye_detector:
     while True:
-        active_gesture = 0
+        active_gesture = None
         ok, frame = cap.read()
+        eye_ratio = 0.0
         if not ok:
             break
 
@@ -103,6 +102,27 @@ with vision.HandLandmarker.create_from_options(options) as landmarker, vision.Fa
         if eye_result.face_landmarks:
             h, w, c = frame.shape
             eye_points = []
+            lm = eye_result.face_landmarks[0]
+
+            # Левый глаз: верх (159), низ (145), уголки (33, 133)
+            h_left = abs(lm[159].y - lm[145].y)
+            w_left = abs(lm[133].x - lm[33].x)
+            left_ratio = h_left / w_left if w_left > 0 else 0.0
+
+            # Правый глаз: верх (386), низ (374), уголки (362, 263)
+            h_right = abs(lm[386].y - lm[374].y)
+            w_right = abs(lm[263].x - lm[362].x)
+            right_ratio = h_right / w_right if w_right > 0 else 0.0
+
+            eye_ratio = (left_ratio + right_ratio) / 2
+            cv2.putText(frame, f"Eye: {eye_ratio:.2f}", (20, 40), cv2.FONT_HERSHEY_COMPLEX, 0.8, (0, 255, 0), 2)
+            
+        
+        debug_ids = [66, 105, 70, 296, 334, 300, 61, 291, 13, 14]
+        for idx in debug_ids:
+            px = int(lm[idx].x * w)
+            py = int(lm[idx].y * h)
+            cv2.circle(frame, (px, py), 3, (255, 255, 0), -1)
             
             
         if face_result.detections:
@@ -116,6 +136,9 @@ with vision.HandLandmarker.create_from_options(options) as landmarker, vision.Fa
                 right_low_point = (face_box.origin_x + face_box.width, face_box.origin_y + face_box.height) 
                 cv2.rectangle(frame, left_high_point, right_low_point, (0, 255, 0), 3)
             cv2.putText(frame, f'Faces: {face_cnt}', (20, 455), cv2.FONT_HERSHEY_COMPLEX, 1, (0, 255, 0), 2)
+        
+        if active_gesture is None and eye_ratio >=0.42:
+            active_gesture = 'shock'
                 
                 
         if result.hand_landmarks:
@@ -156,7 +179,7 @@ with vision.HandLandmarker.create_from_options(options) as landmarker, vision.Fa
                     elif label == "Right":
                         cv2.putText(frame, f"Right: {total_fingers}", (w - 180, h - 25), cv2.FONT_HERSHEY_COMPLEX, 0.9, (0, 255, 0), 2)
                             
-                    gesture = detect_gesture(hand, big_is)
+                    gesture = detect_gesture(hand, big_is, total_fingers)
                     if gesture is not None:
                         active_gesture = gesture
                         
@@ -176,12 +199,20 @@ with vision.HandLandmarker.create_from_options(options) as landmarker, vision.Fa
                     # elif total_fingers == 0:
                     #     cv2.putText(frame, "Fist", (20, 50), cv2.FONT_HERSHEY_COMPLEX, 1, (0,255,0), 2)     
                 
+        h, w, _ = frame.shape
+        meme_w = 360
+        
+        
+
         chosen_key = active_gesture if active_gesture in memes else "default"
         if chosen_key in memes:
-            meme_resized = cv2.resize(memes[chosen_key], (400, 400))
-            cv2.imshow("Current Meme", meme_resized)   
-                                                
-        cv2.imshow("Hand Tracking", frame)
+            meme_resized = cv2.resize(memes[chosen_key], (meme_w, h))
+        else:
+            meme_resized = np.zeros((h, meme_w, 3), dtype=np.uint8)
+
+        combined = np.hstack([meme_resized,frame])
+        cv2.imshow("Meme Reactor", combined)
+
         if cv2.waitKey(1) & 0xFF == ord("q"):
             break
 
