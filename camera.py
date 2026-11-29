@@ -8,6 +8,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 FACE_MODEL_PATH = os.path.join(BASE_DIR, "blaze_face_short_range.tflite")
 HAND_MODEL_PATH = os.path.join(BASE_DIR, "hand_landmarker.task")
+EYE_MODEL_PATH = os.path.join(BASE_DIR, 'face_landmarker.task')
 MEMES_DIR = os.path.join(BASE_DIR, "meme_photos")
 
 meme_paths = {
@@ -29,6 +30,13 @@ for key, path in meme_paths.items():
         print(f"Не загрузился мем '{key}' по пути: {path}")
 
 
+eye_base_options = python.BaseOptions(model_asset_path = 'face_landmarker.task')
+eye_options = vision.FaceLandmarkerOptions(
+    base_options = eye_base_options,
+    running_mode = vision.RunningMode.VIDEO,
+)
+
+
 face_base_options = python.BaseOptions(model_asset_path="blaze_face_short_range.tflite")
 face_options = vision.FaceDetectorOptions(
     base_options=face_base_options,
@@ -40,7 +48,7 @@ base_options = python.BaseOptions(model_asset_path="hand_landmarker.task")
 options = vision.HandLandmarkerOptions(
     base_options=base_options,
     running_mode=vision.RunningMode.VIDEO,
-    num_hands=2,
+    # num_hands=2,
 )
 
 fingers_tips_pips = [(8, 6), (12, 10), (16, 14), (20, 18)]
@@ -67,7 +75,7 @@ def detect_gesture(hand, big_is):
     if big_is and pinky_up and not index_up and not middle_up and not ring_up:
         return "call"
     
-    if total_fingers:
+    if total_fingers == 5:
         return 'messi'
 
     return None
@@ -75,8 +83,9 @@ def detect_gesture(hand, big_is):
 cap = cv2.VideoCapture(0)
 frame_idx = 0
 
-with vision.HandLandmarker.create_from_options(options) as landmarker, vision.FaceDetector.create_from_options(face_options) as face_detector:
+with vision.HandLandmarker.create_from_options(options) as landmarker, vision.FaceDetector.create_from_options(face_options) as face_detector, vision.FaceLandmarker.create_from_options(eye_options) as eye_detector:
     while True:
+        active_gesture = 0
         ok, frame = cap.read()
         if not ok:
             break
@@ -88,12 +97,18 @@ with vision.HandLandmarker.create_from_options(options) as landmarker, vision.Fa
         frame_idx += 1
         result = landmarker.detect_for_video(mp_image, frame_idx)
         face_result = face_detector.detect_for_video(mp_image, frame_idx)
+        eye_result = eye_detector.detect_for_video(mp_image, frame_idx)
+        
+        
+        if eye_result.face_landmarks:
+            h, w, c = frame.shape
+            eye_points = []
+            
             
         if face_result.detections:
             h, w, c = frame.shape
             face_points = [] 
             face_cnt = 0
-            active_gesture = None
             face_cnt = len(face_result.detections) 
             for face in face_result.detections:
                 face_box = face.bounding_box
@@ -101,8 +116,6 @@ with vision.HandLandmarker.create_from_options(options) as landmarker, vision.Fa
                 right_low_point = (face_box.origin_x + face_box.width, face_box.origin_y + face_box.height) 
                 cv2.rectangle(frame, left_high_point, right_low_point, (0, 255, 0), 3)
             cv2.putText(frame, f'Faces: {face_cnt}', (20, 455), cv2.FONT_HERSHEY_COMPLEX, 1, (0, 255, 0), 2)
-                
-                
                 
                 
         if result.hand_landmarks:
