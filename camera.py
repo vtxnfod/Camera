@@ -59,6 +59,8 @@ HAND_CONNECTIONS = [
     (5, 9), (9, 13), (13, 17)             # дуга ладони
 ]
 
+#-----------------------------MONKEY PON, MESSI--------------------
+
 def detect_gesture(hand, big_is, total_fingers):
     index_up = hand[8].y < hand[6].y
     middle_up = hand[12].y < hand[10].y
@@ -75,8 +77,8 @@ def detect_gesture(hand, big_is, total_fingers):
     
     if total_fingers == 5:
         return 'messi'
-
     return None
+#------------------------------------------------------------------
 
 cap = cv2.VideoCapture(0)
 frame_idx = 0
@@ -117,12 +119,35 @@ with vision.HandLandmarker.create_from_options(options) as landmarker, vision.Fa
             eye_ratio = (left_ratio + right_ratio) / 2
             cv2.putText(frame, f"Eye: {eye_ratio:.2f}", (20, 40), cv2.FONT_HERSHEY_COMPLEX, 0.8, (0, 255, 0), 2)
             
+            #Lips
+            lips_points = [61, 291, 13, 14]
+            if eye_result.face_landmarks:
+                h, w, c = frame.shape
+                lip = eye_result.face_landmarks[0]
+                
+                lip_h = abs(lip[14].y - lip[13].y)
+                lip_w = abs(lip[291].x - lip[61].x)
+                lip_ratio = lip_h / lip_w if lip_w > 0 else 0.0
+                
+                cv2.putText(frame, f'Mouth: {lip_ratio:.2f}', (20, 90), cv2.FONT_HERSHEY_COMPLEX, 0.8, (0, 0, 255), 2)
+
+#-----------------------------HOMELANDER--------------------------
+            if active_gesture is None and lip_ratio >= 0.25:
+                active_gesture = "uff"  # или "tijutsa"
+#-----------------------------------------------------------------                
+
+            for lpx in lips_points:
+                lx = int(lip[lpx].x * w)
+                ly = int(lip[lpx].y * h)
+                cv2.circle(frame, (lx, ly), 2, (255, 255, 0), 1)
+                            
+            
         
-        debug_ids = [66, 105, 70, 296, 334, 300, 61, 291, 13, 14]
-        for idx in debug_ids:
-            px = int(lm[idx].x * w)
-            py = int(lm[idx].y * h)
-            cv2.circle(frame, (px, py), 3, (255, 255, 0), -1)
+        # debug_ids = [66, 105, 70, 296, 334, 300, 61, 291, 13, 14]
+        # for idx in debug_ids:
+        #     px = int(lm[idx].x * w)
+        #     py = int(lm[idx].y * h)
+        #     cv2.circle(frame, (px, py), 3, (255, 255, 0), -1)
             
             
         if face_result.detections:
@@ -137,9 +162,11 @@ with vision.HandLandmarker.create_from_options(options) as landmarker, vision.Fa
                 cv2.rectangle(frame, left_high_point, right_low_point, (0, 255, 0), 3)
             cv2.putText(frame, f'Faces: {face_cnt}', (20, 455), cv2.FONT_HERSHEY_COMPLEX, 1, (0, 255, 0), 2)
         
+#--------------------------PEPPER--------------------------------      
         if active_gesture is None and eye_ratio >=0.42:
             active_gesture = 'shock'
-                
+#-----------------------------------------------------------------                
+
                 
         if result.hand_landmarks:
             h, w, _ = frame.shape
@@ -203,7 +230,7 @@ with vision.HandLandmarker.create_from_options(options) as landmarker, vision.Fa
         meme_w = 360
         
         
-
+#-------------------------------------------IGOR SINYAK--------------------------------------------
         chosen_key = active_gesture if active_gesture in memes else "default"
         if chosen_key in memes:
             meme_resized = cv2.resize(memes[chosen_key], (meme_w, h))
